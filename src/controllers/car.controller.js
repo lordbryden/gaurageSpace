@@ -544,7 +544,13 @@ exports.getCarById = async(req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid car ID' });
         }
 
-        const car = await Car.findById(req.params.id).populate('owner', 'name phone email image verified');
+        let query = Car.findById(req.params.id).populate('owner', 'name phone email image verified');
+        const isAdmin = req.user?.role === 'admin' || req.user?.role === 'super_admin';
+        if (!isAdmin) {
+            // Vehicle detail is public, but owner and transaction documents are private.
+            query = query.select('-carteGrise -customerDocument -salesCertificate -idCardFront -idCardBack');
+        }
+        const car = await query;
         if (!car) return res.status(404).json({ success: false, message: 'Car not found' });
 
         res.json({ success: true, data: car });

@@ -37,6 +37,7 @@ const {
     getCarFeed,
     getCarById
 } = require('../controllers/car.controller');
+const optionalAuth = require('../middleware/optionalAuth');
 
 /**
  * @swagger
@@ -772,6 +773,6 @@ router.get('/marketplace', getMarketplaceCars);
 router.get('/feed', auth, getCarFeed);
 
 // Keep the parameter route after fixed paths so it cannot shadow them.
-router.get('/:id', auth, requireRole('admin', 'super_admin'), getCarById);
+router.get('/:id', optionalAuth, getCarById);
 
 module.exports = router;
