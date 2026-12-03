@@ -525,6 +525,22 @@ exports.getAvailableCars = async(req, res) => {
     }
 };
 
+// GET /api/cars/:id — admin / super_admin detail view.
+exports.getCarById = async(req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({ success: false, message: 'Invalid car ID' });
+        }
+
+        const car = await Car.findById(req.params.id).populate('owner', 'name phone email image verified');
+        if (!car) return res.status(404).json({ success: false, message: 'Car not found' });
+
+        res.json({ success: true, data: car });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // GET /api/cars/home — premium-verified cars only. These are the curated
 // listings shown on the home page.
 exports.getHomeCars = async(req, res) => {

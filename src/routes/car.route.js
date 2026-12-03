@@ -34,7 +34,8 @@ const {
     getMarketplaceCars,
     promotePhoneCars,
     setCarPremium,
-    getCarFeed
+    getCarFeed,
+    getCarById
 } = require('../controllers/car.controller');
 
 /**
@@ -769,5 +770,8 @@ router.get('/marketplace', getMarketplaceCars);
  *          { data: Car[], pagination, signals: { wishlistCount, bookingCount, likedMakes } }
  */
 router.get('/feed', auth, getCarFeed);
+
+// Keep the parameter route after fixed paths so it cannot shadow them.
+router.get('/:id', auth, requireRole('admin', 'super_admin'), getCarById);
 
 module.exports = router;
