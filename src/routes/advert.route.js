@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
+const optionalAuth = require('../middleware/optionalAuth');
 const requireRole = require('../middleware/requireRole');
 const upload = require('../middleware/multerAdvert');
 const processImages = require('../middleware/processImages');
@@ -85,7 +86,8 @@ router.post('/', upload.array('images', 5), processImages, auth, createAdvert);
  *      '200':
  *        description: Adverts list
  */
-router.get('/', auth, listAdverts);
+// Active adverts are public content and are shown on the guest home page too.
+router.get('/', optionalAuth, listAdverts);
 
 /**
  * @swagger

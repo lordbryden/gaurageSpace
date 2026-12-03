@@ -1,7 +1,7 @@
 const Advert = require('../models/advert.model');
 const Car = require('../models/car.model');
 
-const isAdmin = (user) => user.role === 'admin' || user.role === 'super_admin';
+const isAdmin = (user) => user?.role === 'admin' || user?.role === 'super_admin';
 const findAdvertForUserOrAdmin = (id, user) => isAdmin(user)
     ? Advert.findById(id)
     : Advert.findOne({ _id: id, owner: user._id });
