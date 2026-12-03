@@ -159,7 +159,13 @@ exports.getUserAdverts = async(req, res) => {
     try {
         const { userId } = req.params;
         const { page = 1, limit = 10 } = req.query;
-        const query = { owner: userId };
+        const now = new Date();
+        const query = {
+            owner: userId,
+            status: 'active',
+            startsAt: { $lte: now },
+            $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+        };
 
         const pageNum = Math.max(1, Number(page));
         const limitNum = Math.max(1, Number(limit));
@@ -186,13 +192,21 @@ exports.getUserAdverts = async(req, res) => {
 // GET /api/adverts/:id — also bumps the views counter
 exports.getAdvert = async(req, res) => {
     try {
-        const advert = await Advert.findByIdAndUpdate(
-                req.params.id, { $inc: { views: 1 } }, { new: true }
-            )
+        const advert = await Advert.findById(req.params.id)
             .populate('owner', 'name phone')
             .populate('car');
 
         if (!advert) return res.status(404).json({ success: false, message: 'Advert not found' });
+        const now = new Date();
+        if (!isAdmin(req.user) && (
+            advert.status !== 'active' ||
+            advert.startsAt > now ||
+            (advert.expiresAt && advert.expiresAt <= now)
+        )) {
+            return res.status(404).json({ success: false, message: 'Advert not found' });
+        }
+        advert.views += 1;
+        await advert.save();
         res.json({ success: true, data: advert });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
