@@ -8,6 +8,11 @@ const { runCarVerification } = require('../services/carVerifier');
 // characters (like "(", ".", etc.) can't break the query or trigger ReDoS.
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const findCarForUserOrAdmin = (id, user) => {
+    const isAdmin = user.role === 'admin' || user.role === 'super_admin';
+    return isAdmin ? Car.findById(id) : Car.findOne({ _id: id, owner: user._id });
+};
+
 // Builds the shared make/model/year/price/q filter applied by the three list
 // endpoints. Returns {} when no filter params are present.
 const buildCarFilter = (q) => {
@@ -188,7 +193,7 @@ exports.parkCar = async(req, res) => {
 // POST /api/cars/collect/:id
 exports.collectCar = async(req, res) => {
     try {
-        const car = await Car.findOne({ _id: req.params.id, owner: req.user._id });
+        const car = await findCarForUserOrAdmin(req.params.id, req.user);
         if (!car) return res.status(404).json({ success: false, message: 'Car not yours' });
 
         car.status = 'available';
@@ -222,7 +227,7 @@ exports.buyCar = async(req, res) => {
 exports.sellCar = async(req, res) => {
     try {
         const { price } = req.body;
-        const car = await Car.findOne({ _id: req.params.id, owner: req.user._id });
+        const car = await findCarForUserOrAdmin(req.params.id, req.user);
         if (!car) return res.status(404).json({ success: false, message: 'Car not yours' });
 
         car.forSale = true;
@@ -254,7 +259,7 @@ exports.rentCar = async(req, res) => {
 exports.listForRent = async(req, res) => {
     try {
         const { rentalPrice } = req.body;
-        const car = await Car.findOne({ _id: req.params.id, owner: req.user._id });
+        const car = await findCarForUserOrAdmin(req.params.id, req.user);
         if (!car) return res.status(404).json({ success: false, message: 'Car not yours' });
 
         car.forRent = true;
@@ -270,12 +275,12 @@ exports.listForRent = async(req, res) => {
 // PUT /api/cars/:id
 exports.updateCar = async(req, res) => {
     try {
-        const car = await Car.findOne({ _id: req.params.id, owner: req.user._id });
-        if (!car) return res.status(404).json({ success: false, message: 'Car not yours' });
-
         // Strip verified / premiumVerified from the payload unless the caller
         // is admin — otherwise anyone could self-verify via PUT.
         const isAdmin = req.user.role === 'admin' || req.user.role === 'super_admin';
+        const car = await findCarForUserOrAdmin(req.params.id, req.user);
+        if (!car) return res.status(404).json({ success: false, message: 'Car not found' });
+
         if (!isAdmin) {
             if (req.body.verified !== undefined) delete req.body.verified;
             if (req.body.premiumVerified !== undefined) delete req.body.premiumVerified;
@@ -487,10 +492,10 @@ exports.setCarPremium = async(req, res) => {
 // DELETE /api/cars/:id
 exports.deleteCar = async(req, res) => {
     try {
-        const car = await Car.findOne({ _id: req.params.id, owner: req.user._id });
-        if (!car) return res.status(404).json({ success: false, message: 'Car not yours' });
+        const car = await findCarForUserOrAdmin(req.params.id, req.user);
+        if (!car) return res.status(404).json({ success: false, message: 'Car not found' });
 
-        await User.findByIdAndUpdate(req.user._id, { $pull: { cars: req.params.id } });
+        await User.findByIdAndUpdate(car.owner, { $pull: { cars: req.params.id } });
         await car.deleteOne();
 
         res.json({ success: true, message: 'Car deleted' });
