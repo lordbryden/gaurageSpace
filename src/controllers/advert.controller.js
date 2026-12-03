@@ -1,6 +1,11 @@
 const Advert = require('../models/advert.model');
 const Car = require('../models/car.model');
 
+const isAdmin = (user) => user.role === 'admin' || user.role === 'super_admin';
+const findAdvertForUserOrAdmin = (id, user) => isAdmin(user)
+    ? Advert.findById(id)
+    : Advert.findOne({ _id: id, owner: user._id });
+
 const buildImagesFromUpload = (req) => {
     if (Array.isArray(req.files) && req.files.length) {
         return req.files.map((f) => `/adverts/${f.filename}`);
@@ -68,14 +73,18 @@ exports.createAdvert = async(req, res) => {
 // drop back into the regular pool.
 exports.listAdverts = async(req, res) => {
     try {
-        const { page = 1, limit = 10, status = 'active' } = req.query;
+        const { page = 1, limit = 10 } = req.query;
         const now = new Date();
+        const admin = isAdmin(req.user);
 
-        const match = { status };
-        // Hide adverts that have hit their expiry.
-        match.$or = [{ expiresAt: null }, { expiresAt: { $gt: now } }];
-        // And ones that haven't started yet.
-        match.startsAt = { $lte: now };
+        const match = {};
+        if (admin && req.query.status) match.status = req.query.status;
+        else if (!admin) match.status = 'active';
+        if (!admin) {
+            // Public listings hide adverts outside their scheduled window.
+            match.$or = [{ expiresAt: null }, { expiresAt: { $gt: now } }];
+            match.startsAt = { $lte: now };
+        }
 
         const pageNum = Math.max(1, Number(page));
         const limitNum = Math.max(1, Number(limit));
@@ -193,8 +202,8 @@ exports.getAdvert = async(req, res) => {
 // PUT /api/adverts/:id
 exports.updateAdvert = async(req, res) => {
     try {
-        const advert = await Advert.findOne({ _id: req.params.id, owner: req.user._id });
-        if (!advert) return res.status(404).json({ success: false, message: 'Advert not yours or not found' });
+        const advert = await findAdvertForUserOrAdmin(req.params.id, req.user);
+        if (!advert) return res.status(404).json({ success: false, message: 'Advert not found' });
 
         // Whitelist updatable fields so callers can't tamper with owner / views / clicks.
         const allowed = ['title', 'description', 'make', 'model', 'year', 'price',
@@ -206,13 +215,19 @@ exports.updateAdvert = async(req, res) => {
         }
 
         // If the caller links an advert to a car, re-verify ownership.
-        if (req.body.car) {
+        if (req.body.car && !isAdmin(req.user)) {
             const owned = await Car.findOne({ _id: req.body.car, owner: req.user._id });
             if (!owned) return res.status(400).json({ success: false, message: 'Car not found or not yours' });
         }
 
         // Append any newly uploaded images to the existing list.
         const newImages = buildImagesFromUpload(req);
+        const removedImages = req.body.removeImages;
+        if (removedImages) {
+            const removeList = Array.isArray(removedImages) ? removedImages : [removedImages];
+            advert.images = advert.images.filter((image) => !removeList.includes(image));
+            delete req.body.removeImages;
+        }
         if (newImages.length) advert.images.push(...newImages);
 
         await advert.save();
@@ -235,8 +250,9 @@ exports.deleteAllAdverts = async(req, res) => {
 // DELETE /api/adverts/:id
 exports.deleteAdvert = async(req, res) => {
     try {
-        const advert = await Advert.findOneAndDelete({ _id: req.params.id, owner: req.user._id });
-        if (!advert) return res.status(404).json({ success: false, message: 'Advert not yours or not found' });
+        const advert = await findAdvertForUserOrAdmin(req.params.id, req.user);
+        if (!advert) return res.status(404).json({ success: false, message: 'Advert not found' });
+        await advert.deleteOne();
         res.json({ success: true, message: 'Advert deleted' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -250,8 +266,8 @@ exports.setPriority = async(req, res) => {
     try {
         const { priority, priorityUntil, durationDays } = req.body;
 
-        const advert = await Advert.findOne({ _id: req.params.id, owner: req.user._id });
-        if (!advert) return res.status(404).json({ success: false, message: 'Advert not yours or not found' });
+        const advert = await findAdvertForUserOrAdmin(req.params.id, req.user);
+        if (!advert) return res.status(404).json({ success: false, message: 'Advert not found' });
 
         if (priority !== undefined) advert.priority = Number(priority);
 
@@ -262,6 +278,21 @@ exports.setPriority = async(req, res) => {
         }
 
         await advert.save();
+        res.json({ success: true, data: advert });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// POST /api/adverts/:id/status — admin moderation controls.
+exports.setAdvertStatus = async(req, res) => {
+    try {
+        const { status } = req.body;
+        if (!['active', 'paused', 'stopped'].includes(status)) {
+            return res.status(400).json({ success: false, message: 'status must be active, paused, or stopped' });
+        }
+        const advert = await Advert.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
+        if (!advert) return res.status(404).json({ success: false, message: 'Advert not found' });
         res.json({ success: true, data: advert });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

@@ -288,6 +288,13 @@ exports.updateCar = async(req, res) => {
 
         Object.assign(car, req.body);
 
+        const removedImages = req.body.removeImages;
+        if (removedImages) {
+            const removeList = Array.isArray(removedImages) ? removedImages : [removedImages];
+            car.images = car.images.filter((image) => !removeList.includes(image));
+            delete req.body.removeImages;
+        }
+
         // Append newly uploaded images to the existing list rather than
         // replacing — matches the advert update behavior.
         const newImages = uploadedImagePaths(req);

@@ -14,6 +14,7 @@ const {
     deleteAdvert,
     deleteAllAdverts,
     setPriority,
+    setAdvertStatus,
     trackClick
 } = require('../controllers/advert.controller');
 
@@ -253,6 +254,8 @@ router.delete('/:id', auth, deleteAdvert);
  *        description: Priority updated
  */
 router.post('/:id/priority', auth, setPriority);
+
+router.post('/:id/status', auth, requireRole('admin', 'super_admin'), setAdvertStatus);
 
 /**
  * @swagger

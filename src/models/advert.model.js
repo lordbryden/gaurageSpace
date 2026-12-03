@@ -49,7 +49,7 @@ const advertSchema = new mongoose.Schema({
 
     status: {
         type: String,
-        enum: ['draft', 'active', 'paused', 'expired'],
+        enum: ['draft', 'active', 'paused', 'stopped', 'expired'],
         default: 'active'
     },
 
